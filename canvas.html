@@ -1,234 +1,2219 @@
-
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-theme="dark">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <meta name="theme-color" content="#000000">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <meta name="theme-color" content="#121212" id="themeColorMeta">
+    <meta name="description" content="Infinite whiteboard with handwriting-to-text, shapes, pages and export.">
     <link rel="icon" href="12.png" type="image/png">
     <link rel="manifest" href="manifest.json">
     <title>Canvas</title>
-
     <style>
-        * {
-            margin: 0;
-            padding: 0;
-            box-sizing: border-box;
+        /* ============================================================
+           Design tokens
+           ============================================================ */
+        :root {
+            --radius: 12px;
+            --radius-sm: 8px;
+            --accent: #0d9488;
+            --accent-fg: #ffffff;
+            --danger: #dc2626;
+            --focus: #38bdf8;
         }
+
+        [data-theme="dark"] {
+            --panel: rgba(30, 38, 46, 0.96);
+            --panel-border: rgba(255, 255, 255, 0.09);
+            --text: #eceff1;
+            --muted: #9aa5b1;
+            --btn: #2e3a46;
+            --btn-hover: #3b4a58;
+            --shadow: 0 6px 24px rgba(0, 0, 0, 0.45);
+            --page: #121212;
+        }
+
+        [data-theme="light"] {
+            --panel: rgba(255, 255, 255, 0.97);
+            --panel-border: rgba(0, 0, 0, 0.1);
+            --text: #1f2933;
+            --muted: #52606d;
+            --btn: #eef1f4;
+            --btn-hover: #dde3e9;
+            --shadow: 0 6px 24px rgba(15, 23, 42, 0.18);
+            --page: #f3f4f6;
+        }
+
+        /* ============================================================
+           Base
+           ============================================================ */
+        * { margin: 0; padding: 0; box-sizing: border-box; }
 
         html, body {
             width: 100%;
             height: 100%;
             overflow: hidden;
-            background: #121212;
-        }
-
-        .controls {
-            position: fixed;
-            top: 20px;
-            right: 20px;
-            display: flex;
-            gap: 15px;
-            z-index: 100;
-        }
-
-        button {
-            padding: 12px 20px;
-            background: #37474f;
-            color: white;
-            border: none;
-            border-radius: 8px;
-            cursor: pointer;
-            font-size: 16px;
-        }
-
-        button:hover {
-            background: #546e7a;
-        }
-
-        #clearButton {
-            background: #d32f2f;
+            background: var(--page);
+            color: var(--text);
+            font-family: system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans Tamil", sans-serif;
+            -webkit-user-select: none;
+            user-select: none;
+            -webkit-tap-highlight-color: transparent;
         }
 
         #drawingCanvas {
             display: block;
             width: 100%;
             height: 100%;
-            background: #121212;
             touch-action: none;
             cursor: crosshair;
+        }
+
+        .sr-only {
+            position: absolute;
+            width: 1px;
+            height: 1px;
+            overflow: hidden;
+            clip: rect(0, 0, 0, 0);
+            white-space: nowrap;
+        }
+
+        .ic {
+            width: 20px;
+            height: 20px;
+            flex: none;
+            pointer-events: none;
+        }
+
+        /* ============================================================
+           Buttons and inputs
+           ============================================================ */
+        .btn {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 6px;
+            min-width: 40px;
+            height: 40px;
+            padding: 0 10px;
+            border: none;
+            border-radius: var(--radius-sm);
+            background: var(--btn);
+            color: var(--text);
+            font: inherit;
+            font-size: 14px;
+            cursor: pointer;
+            transition: background 0.12s;
+        }
+
+        .btn:hover { background: var(--btn-hover); }
+        .btn:disabled { opacity: 0.35; cursor: default; }
+        .btn:disabled:hover { background: var(--btn); }
+        .btn.active, .btn[aria-pressed="true"] { background: var(--accent); color: var(--accent-fg); }
+        .btn.danger { background: var(--danger); color: #fff; }
+        .btn.danger:hover { filter: brightness(1.1); }
+        .btn.wide { width: 100%; justify-content: flex-start; padding: 0 14px; height: 44px; }
+
+        :focus-visible {
+            outline: 2px solid var(--focus);
+            outline-offset: 2px;
+        }
+
+        .panel {
+            background: var(--panel);
+            border: 1px solid var(--panel-border);
+            border-radius: var(--radius);
+            box-shadow: var(--shadow);
+            backdrop-filter: blur(8px);
+        }
+
+        /* ============================================================
+           Toolbar (left)
+           ============================================================ */
+        .toolbar {
+            position: fixed;
+            left: 12px;
+            top: 12px;
+            width: 64px;
+            max-height: calc(100% - 24px);
+            overflow-y: auto;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 6px;
+            padding: 8px;
+            z-index: 100;
+            scrollbar-width: none;
+        }
+
+        .toolbar::-webkit-scrollbar { display: none; }
+
+        .toolbar .btn { width: 44px; padding: 0; }
+
+        .sep {
+            width: 100%;
+            height: 1px;
+            background: var(--panel-border);
+            flex: none;
+            margin: 2px 0;
+        }
+
+        .toolbar input[type="color"] {
+            width: 44px;
+            height: 32px;
+            padding: 0;
+            border: 1px solid var(--panel-border);
+            border-radius: 6px;
+            background: transparent;
+            cursor: pointer;
+        }
+
+        .toolbar input[type="range"] { width: 48px; accent-color: var(--accent); }
+
+        .toolbar select {
+            width: 52px;
+            height: 30px;
+            font-size: 12px;
+            background: var(--btn);
+            color: var(--text);
+            border: none;
+            border-radius: 6px;
+        }
+
+        .label {
+            font-size: 11px;
+            color: var(--muted);
+            text-align: center;
+            line-height: 1.15;
+        }
+
+        .swatches {
+            display: grid;
+            grid-template-columns: repeat(2, 20px);
+            gap: 5px;
+        }
+
+        .swatch {
+            width: 20px !important;
+            height: 20px;
+            min-width: 20px;
+            padding: 0;
+            border-radius: 50%;
+            border: 2px solid var(--panel-border);
+            cursor: pointer;
+        }
+
+        .swatch[aria-pressed="true"] { border-color: var(--focus); }
+
+        .toolbar:not([data-tool="write"]) .write-only { display: none; }
+
+        /* ============================================================
+           Top-right controls
+           ============================================================ */
+        .controls {
+            position: fixed;
+            top: 12px;
+            right: 12px;
+            display: flex;
+            flex-wrap: wrap;
+            justify-content: flex-end;
+            align-items: center;
+            gap: 6px;
+            padding: 6px;
+            max-width: calc(100% - 100px);
+            z-index: 100;
+        }
+
+        .controls .vsep { width: 1px; height: 24px; background: var(--panel-border); }
+        .controls .zoom { min-width: 62px; font-variant-numeric: tabular-nums; }
+
+        /* ============================================================
+           Page bar and status
+           ============================================================ */
+        .pagebar {
+            position: fixed;
+            bottom: 12px;
+            left: 50%;
+            transform: translateX(-50%);
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            padding: 6px;
+            z-index: 100;
+            font-size: 14px;
+            white-space: nowrap;
+        }
+
+        .pagebar .page-label { padding: 0 8px; font-variant-numeric: tabular-nums; }
+
+        .status {
+            position: fixed;
+            right: 12px;
+            bottom: 12px;
+            padding: 8px 12px;
+            font-size: 12px;
+            color: var(--muted);
+            z-index: 100;
+        }
+
+        @media (max-width: 760px) {
+            .status { display: none; }
+        }
+
+        /* ============================================================
+           Toast, dialogs, text tool
+           ============================================================ */
+        .toast {
+            position: fixed;
+            bottom: 72px;
+            left: 50%;
+            transform: translateX(-50%);
+            max-width: 90%;
+            padding: 10px 16px;
+            border-radius: 10px;
+            background: var(--panel);
+            border: 1px solid var(--panel-border);
+            box-shadow: var(--shadow);
+            color: var(--text);
+            font-size: 14px;
+            z-index: 300;
+            display: none;
+        }
+
+        dialog {
+            margin: auto;
+            padding: 20px;
+            width: min(420px, 92vw);
+            border: 1px solid var(--panel-border);
+            border-radius: var(--radius);
+            background: var(--panel);
+            color: var(--text);
+            box-shadow: var(--shadow);
+        }
+
+        dialog::backdrop { background: rgba(0, 0, 0, 0.5); }
+
+        dialog h2 { font-size: 18px; margin-bottom: 14px; }
+        dialog p { font-size: 14px; line-height: 1.5; margin-bottom: 16px; }
+
+        .dialog-actions {
+            display: flex;
+            justify-content: flex-end;
+            gap: 8px;
+            margin-top: 16px;
+        }
+
+        .menu { display: flex; flex-direction: column; gap: 8px; }
+
+        .shortcuts {
+            width: 100%;
+            border-collapse: collapse;
+            font-size: 14px;
+        }
+
+        .shortcuts td { padding: 5px 4px; border-bottom: 1px solid var(--panel-border); }
+        .shortcuts td:first-child { white-space: nowrap; color: var(--muted); width: 42%; }
+
+        kbd {
+            padding: 1px 6px;
+            border: 1px solid var(--panel-border);
+            border-radius: 5px;
+            background: var(--btn);
+            font-family: inherit;
+            font-size: 12px;
+        }
+
+        .text-input {
+            position: fixed;
+            z-index: 50;
+            background: transparent;
+            border: 1px dashed var(--muted);
+            outline: none;
+            resize: none;
+            overflow: hidden;
+            padding: 0;
+            line-height: 1.25;
+            font-family: sans-serif;
+            white-space: pre;
+            min-width: 80px;
+            -webkit-user-select: text;
+            user-select: text;
+        }
+
+        @media (prefers-reduced-motion: reduce) {
+            * { transition: none !important; }
         }
     </style>
 </head>
 
 <body>
 
-    <div class="controls">
-        <button id="maximizeButton">Fullscreen</button>
-        <button id="clearButton">C</button>
+    <!-- ============================================================
+         Icon sprite
+         ============================================================ -->
+    <svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">
+        <defs>
+            <symbol id="i-select" viewBox="0 0 24 24"><path d="m5 3 14 8-6 2-2 6Z"/></symbol>
+            <symbol id="i-hand" viewBox="0 0 24 24"><path d="M12 3v18M3 12h18"/><path d="m9 6 3-3 3 3M9 18l3 3 3-3M6 9l-3 3 3 3M18 9l3 3-3 3"/></symbol>
+            <symbol id="i-pen" viewBox="0 0 24 24"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></symbol>
+            <symbol id="i-eraser" viewBox="0 0 24 24"><path d="m7 21-4.3-4.3c-1-1-1-2.5 0-3.4l9.6-9.6c1-1 2.5-1 3.4 0l5.6 5.6c1 1 1 2.5 0 3.4L13 21"/><path d="M22 21H7"/><path d="m5 11 9 9"/></symbol>
+            <symbol id="i-line" viewBox="0 0 24 24"><path d="M5 19 19 5"/></symbol>
+            <symbol id="i-rect" viewBox="0 0 24 24"><rect x="4" y="6" width="16" height="12" rx="1"/></symbol>
+            <symbol id="i-ellipse" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/></symbol>
+            <symbol id="i-arrow" viewBox="0 0 24 24"><path d="M5 19 19 5"/><path d="M9 5h10v10"/></symbol>
+            <symbol id="i-text" viewBox="0 0 24 24"><path d="M5 6V4h14v2"/><path d="M12 4v16"/><path d="M9 20h6"/></symbol>
+            <symbol id="i-write" viewBox="0 0 24 24"><path d="M3 20 7.5 8h1L13 20"/><path d="M4.5 16h7"/><path d="m15 15 5-5-2-2-5 5v2z"/></symbol>
+            <symbol id="i-newline" viewBox="0 0 24 24"><path d="M20 5v7a3 3 0 0 1-3 3H5"/><path d="m9 11-4 4 4 4"/></symbol>
+            <symbol id="i-undo" viewBox="0 0 24 24"><path d="M9 14 4 9l5-5"/><path d="M4 9h10a6 6 0 0 1 0 12h-3"/></symbol>
+            <symbol id="i-redo" viewBox="0 0 24 24"><path d="m15 14 5-5-5-5"/><path d="M20 9H10a6 6 0 0 0 0 12h3"/></symbol>
+            <symbol id="i-export" viewBox="0 0 24 24"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 21h14"/></symbol>
+            <symbol id="i-import" viewBox="0 0 24 24"><path d="M12 15V3"/><path d="m7 8 5-5 5 5"/><path d="M5 21h14"/></symbol>
+            <symbol id="i-fullscreen" viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></symbol>
+            <symbol id="i-trash" viewBox="0 0 24 24"><path d="M4 7h16"/><path d="M9 7V4h6v3"/><path d="m6 7 1 13h10l1-13"/></symbol>
+            <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></symbol>
+            <symbol id="i-moon" viewBox="0 0 24 24"><path d="M20 14A8 8 0 1 1 10 4a6 6 0 0 0 10 10Z"/></symbol>
+            <symbol id="i-help" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9.5 9a2.5 2.5 0 1 1 3.5 2.3c-.7.4-1 1-1 1.7"/><path d="M12 17h.01"/></symbol>
+            <symbol id="i-grid-none" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="1" stroke-dasharray="3 3"/></symbol>
+            <symbol id="i-grid-lines" viewBox="0 0 24 24"><path d="M4 9h16M4 15h16M9 4v16M15 4v16"/><rect x="4" y="4" width="16" height="16" rx="1"/></symbol>
+            <symbol id="i-grid-dots" viewBox="0 0 24 24"><circle cx="7" cy="7" r="1"/><circle cx="12" cy="7" r="1"/><circle cx="17" cy="7" r="1"/><circle cx="7" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="17" cy="12" r="1"/><circle cx="7" cy="17" r="1"/><circle cx="12" cy="17" r="1"/><circle cx="17" cy="17" r="1"/></symbol>
+            <symbol id="i-prev" viewBox="0 0 24 24"><path d="m15 6-6 6 6 6"/></symbol>
+            <symbol id="i-next" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></symbol>
+            <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+        </defs>
+    </svg>
+
+    <canvas id="drawingCanvas" role="img" aria-label="Drawing canvas"></canvas>
+
+    <!-- ============================================================
+         Tools
+         ============================================================ -->
+    <div class="toolbar panel" id="toolbar" role="toolbar" aria-label="Drawing tools" aria-orientation="vertical" data-tool="pen">
+        <button class="btn" data-tool="select" title="Select and move (V)" aria-label="Select and move"><svg class="ic" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><use href="#i-select"/></svg></button>
+        <button class="btn" data-tool="hand" title="Pan canvas (H, or hold Space)" aria-label="Pan canvas"><svg class="ic" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><use href="#i-hand"/></svg></button>
+        <div class="sep"></div>
+        <button class="btn" data-tool="pen" title="Pen (P)" aria-label="Pen"><svg class="ic" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><use href="#i-pen"/></svg></button>
+        <button class="btn" data-tool="eraser" title="Eraser (E)" aria-label="Eraser"><svg class="ic" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><use href="#i-eraser"/></svg></button>
+        <div class="sep"></div>
+        <button class="btn" data-tool="line" title="Line (L)" aria-label="Line"><svg class="ic" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><use href="#i-line"/></svg></button>
+        <button class="btn" data-tool="rect" title="Rectangle (R)" aria-label="Rectangle"><svg class="ic" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><use href="#i-rect"/></svg></button>
+        <button class="btn" data-tool="ellipse" title="Circle (O)" aria-label="Circle"><svg class="ic" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><use href="#i-ellipse"/></svg></button>
+        <button class="btn" data-tool="arrow" title="Arrow (A)" aria-label="Arrow"><svg class="ic" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><use href="#i-arrow"/></svg></button>
+        <div class="sep"></div>
+        <button class="btn" data-tool="text" title="Type text (T)" aria-label="Type text"><svg class="ic" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><use href="#i-text"/></svg></button>
+        <button class="btn" data-tool="write" title="Handwriting to text (W)" aria-label="Handwriting to text"><svg class="ic" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><use href="#i-write"/></svg></button>
+        <select id="langSelect" class="write-only" title="Handwriting language" aria-label="Handwriting language">
+            <option value="en">EN</option>
+            <option value="ta">தமிழ்</option>
+        </select>
+        <button class="btn write-only" id="newLineButton" title="New line (Enter)" aria-label="New line"><svg class="ic" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><use href="#i-newline"/></svg></button>
+
+        <div class="sep"></div>
+
+        <input type="color" id="colorInput" value="#ffffff" title="Colour" aria-label="Colour">
+        <div class="swatches" id="swatches" role="group" aria-label="Quick colours"></div>
+
+        <div class="sep"></div>
+
+        <input type="range" id="sizeInput" min="1" max="40" value="3" aria-label="Brush size">
+        <div class="label">Size <span id="sizeLabel">3</span></div>
+
+        <div class="sep"></div>
+
+        <input type="color" id="bgInput" value="#121212" title="Canvas background colour" aria-label="Canvas background colour">
+        <div class="label">Canvas</div>
+        <button class="btn" id="gridButton" title="Grid: off / lines / dots" aria-label="Grid: off"><svg class="ic" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><use id="gridIcon" href="#i-grid-none"/></svg></button>
     </div>
 
-    <canvas id="drawingCanvas"></canvas>
+    <!-- ============================================================
+         Top-right controls
+         ============================================================ -->
+    <div class="controls panel" role="toolbar" aria-label="Actions">
+        <button class="btn" id="undoButton" title="Undo (Ctrl+Z)" aria-label="Undo" disabled><svg class="ic" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><use href="#i-undo"/></svg></button>
+        <button class="btn" id="redoButton" title="Redo (Ctrl+Y)" aria-label="Redo" disabled><svg class="ic" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><use href="#i-redo"/></svg></button>
+        <span class="vsep"></span>
+        <button class="btn zoom" id="zoomButton" title="Reset zoom" aria-label="Reset zoom">100%</button>
+        <button class="btn" id="exportButton" title="Export and import (Ctrl+S)" aria-label="Export and import"><svg class="ic" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><use href="#i-export"/></svg></button>
+        <span class="vsep"></span>
+        <button class="btn" id="themeButton" title="Switch light / dark interface" aria-label="Switch theme"><svg class="ic" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><use id="themeIcon" href="#i-sun"/></svg></button>
+        <button class="btn" id="helpButton" title="Keyboard shortcuts (?)" aria-label="Keyboard shortcuts"><svg class="ic" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><use href="#i-help"/></svg></button>
+        <button class="btn" id="maximizeButton" title="Fullscreen" aria-label="Fullscreen"><svg class="ic" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><use href="#i-fullscreen"/></svg></button>
+        <button class="btn danger" id="clearButton" title="Clear page (can be undone)" aria-label="Clear page"><svg class="ic" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><use href="#i-trash"/></svg></button>
+    </div>
+
+    <!-- ============================================================
+         Pages and status
+         ============================================================ -->
+    <div class="pagebar panel" role="group" aria-label="Pages">
+        <button class="btn" id="prevPage" title="Previous page" aria-label="Previous page"><svg class="ic" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><use href="#i-prev"/></svg></button>
+        <span class="page-label" id="pageLabel">Page 1 / 1</span>
+        <button class="btn" id="nextPage" title="Next page" aria-label="Next page"><svg class="ic" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><use href="#i-next"/></svg></button>
+        <button class="btn" id="addPage" title="Add page" aria-label="Add page"><svg class="ic" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><use href="#i-plus"/></svg></button>
+        <button class="btn" id="deletePage" title="Delete page" aria-label="Delete page"><svg class="ic" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><use href="#i-trash"/></svg></button>
+    </div>
+
+    <div class="status panel" id="saveStatus" aria-hidden="true">All changes saved</div>
+
+    <div class="toast" id="toast" role="status"></div>
+    <div class="sr-only" id="live" aria-live="polite"></div>
+    <input type="file" id="importFile" accept=".json,application/json" hidden>
+
+    <!-- ============================================================
+         Dialogs
+         ============================================================ -->
+    <dialog id="confirmDialog" aria-labelledby="confirmTitle">
+        <form method="dialog">
+            <h2 id="confirmTitle">Please confirm</h2>
+            <p id="confirmText"></p>
+            <div class="dialog-actions">
+                <button class="btn" value="cancel">Cancel</button>
+                <button class="btn danger" value="ok" id="confirmOk">OK</button>
+            </div>
+        </form>
+    </dialog>
+
+    <dialog id="exportDialog" aria-labelledby="exportTitle">
+        <form method="dialog">
+            <h2 id="exportTitle">Export and import</h2>
+            <div class="menu">
+                <button class="btn wide" type="button" data-export="png">PNG image</button>
+                <button class="btn wide" type="button" data-export="png-transparent">PNG image, transparent background</button>
+                <button class="btn wide" type="button" data-export="svg">SVG vector file</button>
+                <button class="btn wide" type="button" data-export="json">Project file (.json), all pages</button>
+                <button class="btn wide" type="button" data-export="import">Import a project file&hellip;</button>
+            </div>
+            <div class="dialog-actions">
+                <button class="btn" value="close">Close</button>
+            </div>
+        </form>
+    </dialog>
+
+    <dialog id="helpDialog" aria-labelledby="helpTitle">
+        <form method="dialog">
+            <h2 id="helpTitle">Keyboard shortcuts</h2>
+            <table class="shortcuts">
+                <tr><td><kbd>V</kbd> <kbd>H</kbd></td><td>Select and move, pan</td></tr>
+                <tr><td><kbd>P</kbd> <kbd>E</kbd></td><td>Pen, eraser</td></tr>
+                <tr><td><kbd>L</kbd> <kbd>R</kbd> <kbd>O</kbd> <kbd>A</kbd></td><td>Line, rectangle, circle, arrow</td></tr>
+                <tr><td><kbd>T</kbd> <kbd>W</kbd></td><td>Type text, handwriting to text</td></tr>
+                <tr><td><kbd>Enter</kbd></td><td>New line (handwriting mode)</td></tr>
+                <tr><td><kbd>Ctrl</kbd>+<kbd>Z</kbd></td><td>Undo</td></tr>
+                <tr><td><kbd>Ctrl</kbd>+<kbd>Y</kbd></td><td>Redo</td></tr>
+                <tr><td><kbd>Ctrl</kbd>+<kbd>S</kbd></td><td>Export and import</td></tr>
+                <tr><td><kbd>Del</kbd></td><td>Delete the selected object</td></tr>
+                <tr><td><kbd>Esc</kbd></td><td>Deselect</td></tr>
+                <tr><td><kbd>Space</kbd> + drag</td><td>Pan</td></tr>
+                <tr><td>Wheel, <kbd>+</kbd> <kbd>-</kbd></td><td>Zoom</td></tr>
+                <tr><td><kbd>Shift</kbd> + drag</td><td>Straight lines, squares, circles</td></tr>
+                <tr><td><kbd>?</kbd></td><td>Show this list</td></tr>
+            </table>
+            <div class="dialog-actions">
+                <button class="btn" value="close">Close</button>
+            </div>
+        </form>
+    </dialog>
 
     <script>
-        const canvas = document.getElementById("drawingCanvas");
-        const ctx = canvas.getContext("2d");
+    (() => {
+        "use strict";
 
-        const maximizeButton = document.getElementById("maximizeButton");
-        const clearButton = document.getElementById("clearButton");
+        /* ============================================================
+           1. Configuration
+           ============================================================ */
+        const CONFIG = Object.freeze({
+            storageKey: "canvas-app-v2",
+            formatVersion: 2,
+            grid: 40,
+            minScale: 0.1,
+            maxScale: 8,
+            writeDelayMs: 1000,
+            saveDelayMs: 400,
+            handwritingUrl: "https://inputtools.google.com/request?ime=handwriting&app=mobilesearch&cs=1&oe=UTF-8",
+            swatches: ["#ffffff", "#ff5252", "#ffca28", "#66bb6a", "#42a5f5", "#ab47bc", "#000000", "#ff9800"],
+            gridModes: ["none", "lines", "dots"],
+            cursors: {
+                select: "default", hand: "grab", pen: "crosshair", eraser: "cell", line: "crosshair",
+                rect: "crosshair", ellipse: "crosshair", arrow: "crosshair", text: "text", write: "crosshair"
+            },
+            toolKeys: { v: "select", h: "hand", p: "pen", e: "eraser", l: "line", r: "rect", o: "ellipse", a: "arrow", t: "text", w: "write" },
+            toolNames: {
+                select: "Select", hand: "Pan", pen: "Pen", eraser: "Eraser", line: "Line", rect: "Rectangle",
+                ellipse: "Circle", arrow: "Arrow", text: "Text", write: "Handwriting"
+            }
+        });
 
-        // Brush settings
-        const BRUSH_COLOR = "#ffffff";
-        const BRUSH_SIZE = 3;
+        /* ============================================================
+           2. Application state
+           ============================================================ */
 
-        let drawing = false;
-        let lastX = 0;
-        let lastY = 0;
-
-        // Configure brush
-        function configureBrush() {
-            ctx.lineWidth = BRUSH_SIZE;
-            ctx.lineCap = "round";
-            ctx.lineJoin = "round";
-            ctx.strokeStyle = BRUSH_COLOR;
-            ctx.fillStyle = BRUSH_COLOR;
+        /**
+         * A page holds its own history and view.
+         * Action types: stroke | shape | text | clear | move | delete
+         */
+        function newPage() {
+            return { actions: [], redo: [], view: { scale: 1, ox: 0, oy: 0 } };
         }
 
-        // Resize canvas and preserve existing drawing
-        function resizeCanvas() {
+        const state = {
+            tool: "pen",
+            color: "#ffffff",
+            size: 3,
+            bg: "#121212",
+            grid: "none",
+            lang: "en",
+            theme: "dark",
+            pages: [newPage()],
+            cur: 0,
+            selection: null
+        };
 
-            const oldWidth = canvas.width;
-            const oldHeight = canvas.height;
+        const page = () => state.pages[state.cur];
 
-            const newWidth = window.innerWidth;
-            const newHeight = window.innerHeight;
+        /* ============================================================
+           3. Utilities
+           ============================================================ */
+        const $ = (id) => document.getElementById(id);
+        const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
+        const mid = (a, b) => ({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 });
+        const round2 = (n) => Math.round(n * 100) / 100;
+        const round1 = (n) => Math.round(n * 10) / 10;
 
-            if (oldWidth === newWidth && oldHeight === newHeight) {
+        function escapeXml(s) {
+            return String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&apos;" }[c]));
+        }
+
+        function timestamp() {
+            const d = new Date();
+            const pad = (n) => String(n).padStart(2, "0");
+            return d.getFullYear() + pad(d.getMonth() + 1) + pad(d.getDate()) + "-" + pad(d.getHours()) + pad(d.getMinutes());
+        }
+
+        function download(blob, filename) {
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement("a");
+            a.href = url;
+            a.download = filename;
+            document.body.appendChild(a);
+            a.click();
+            a.remove();
+            setTimeout(() => URL.revokeObjectURL(url), 1000);
+        }
+
+        let toastTimer = 0;
+
+        function announce(message) {
+            $("live").textContent = "";
+            setTimeout(() => { $("live").textContent = message; }, 30);
+        }
+
+        function showToast(message) {
+            const el = $("toast");
+            el.textContent = message;
+            el.style.display = "block";
+            clearTimeout(toastTimer);
+            toastTimer = setTimeout(() => { el.style.display = "none"; }, 3500);
+            announce(message);
+        }
+
+        function confirmDialog(message, okLabel) {
+            return new Promise((resolve) => {
+                const d = $("confirmDialog");
+                $("confirmText").textContent = message;
+                $("confirmOk").textContent = okLabel || "OK";
+                d.returnValue = "";
+                d.addEventListener("close", () => resolve(d.returnValue === "ok"), { once: true });
+                d.showModal();
+            });
+        }
+
+        function dialogOpen() {
+            return !!document.querySelector("dialog[open]");
+        }
+
+        /* ============================================================
+           4. Canvas setup
+           ============================================================ */
+        const canvas = $("drawingCanvas");
+        const ctx = canvas.getContext("2d");
+
+        // Off-screen layer for committed ink (the eraser only removes ink,
+        // never the background or the grid).
+        const inkCanvas = document.createElement("canvas");
+        const ictx = inkCanvas.getContext("2d");
+
+        let dpr = 1;
+        let needRebuild = false;
+        let raf = 0;
+        let preview = null;   // shape being dragged
+        let current = null;   // action being drawn
+
+        /* ============================================================
+           5. Geometry: bounds, hit testing, translation
+           ============================================================ */
+        function measureText(text, fs) {
+            ictx.save();
+            ictx.setTransform(1, 0, 0, 1, 0, 0);
+            ictx.font = fs + "px sans-serif";
+            const w = ictx.measureText(text).width;
+            ictx.restore();
+            return w;
+        }
+
+        /** Bounding box of an action in world coordinates. */
+        function boundsOf(a) {
+            if (a.type === "stroke") {
+                let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+                a.pts.forEach((p) => {
+                    const r = p.w / 2;
+                    x0 = Math.min(x0, p.x - r); y0 = Math.min(y0, p.y - r);
+                    x1 = Math.max(x1, p.x + r); y1 = Math.max(y1, p.y + r);
+                });
+                return { x0, y0, x1, y1 };
+            }
+            if (a.type === "shape") {
+                const r = a.size / 2 + (a.kind === "arrow" ? Math.max(12, a.size * 4) : 0);
+                return {
+                    x0: Math.min(a.x1, a.x2) - r, y0: Math.min(a.y1, a.y2) - r,
+                    x1: Math.max(a.x1, a.x2) + r, y1: Math.max(a.y1, a.y2) + r
+                };
+            }
+            if (a.type === "text") {
+                const lines = a.text.split("\n");
+                const w = Math.max(...lines.map((l) => measureText(l, a.fs)));
+                return { x0: a.x, y0: a.y, x1: a.x + w, y1: a.y + lines.length * a.fs * 1.25 };
+            }
+            return { x0: 0, y0: 0, x1: 0, y1: 0 };
+        }
+
+        function contentBounds(list) {
+            let b = null;
+            list.forEach((a) => {
+                if (a.type === "stroke" && a.eraser) return;
+                const r = boundsOf(a);
+                b = b
+                    ? { x0: Math.min(b.x0, r.x0), y0: Math.min(b.y0, r.y0), x1: Math.max(b.x1, r.x1), y1: Math.max(b.y1, r.y1) }
+                    : r;
+            });
+            return b;
+        }
+
+        function translate(a, dx, dy) {
+            if (a.type === "stroke") {
+                a.pts.forEach((p) => { p.x += dx; p.y += dy; });
+            } else if (a.type === "shape") {
+                a.x1 += dx; a.x2 += dx; a.y1 += dy; a.y2 += dy;
+            } else if (a.type === "text") {
+                a.x += dx; a.y += dy;
+            }
+        }
+
+        function distToSegment(px, py, x1, y1, x2, y2) {
+            const dx = x2 - x1, dy = y2 - y1;
+            const len2 = dx * dx + dy * dy;
+            const t = len2 ? clamp(((px - x1) * dx + (py - y1) * dy) / len2, 0, 1) : 0;
+            return Math.hypot(px - (x1 + t * dx), py - (y1 + t * dy));
+        }
+
+        function hits(a, x, y, tol) {
+            if (a.type === "stroke") {
+                const p = a.pts;
+                if (p.length === 1) return Math.hypot(x - p[0].x, y - p[0].y) <= p[0].w / 2 + tol;
+                for (let i = 1; i < p.length; i++) {
+                    if (distToSegment(x, y, p[i - 1].x, p[i - 1].y, p[i].x, p[i].y) <= Math.max(p[i].w, p[i - 1].w) / 2 + tol) return true;
+                }
+                return false;
+            }
+            if (a.type === "shape" && (a.kind === "line" || a.kind === "arrow")) {
+                return distToSegment(x, y, a.x1, a.y1, a.x2, a.y2) <= a.size / 2 + tol;
+            }
+            const b = boundsOf(a);
+            return x >= b.x0 - tol && x <= b.x1 + tol && y >= b.y0 - tol && y <= b.y1 + tol;
+        }
+
+        /**
+         * Actions that are currently visible: everything after the last "clear",
+         * minus deleted objects, and without the bookkeeping entries.
+         */
+        function visibleActions(pg) {
+            const acts = pg.actions;
+            let start = 0;
+            for (let i = acts.length - 1; i >= 0; i--) {
+                if (acts[i].type === "clear") { start = i + 1; break; }
+            }
+            const deleted = new Set();
+            for (let i = start; i < acts.length; i++) {
+                if (acts[i].type === "delete") deleted.add(acts[i].target);
+            }
+            const out = [];
+            for (let i = start; i < acts.length; i++) {
+                const a = acts[i];
+                if (a.type === "move" || a.type === "delete" || deleted.has(a)) continue;
+                out.push(a);
+            }
+            return out;
+        }
+
+        function hitTest(pg, x, y, tol) {
+            const list = visibleActions(pg);
+            for (let i = list.length - 1; i >= 0; i--) {
+                const a = list[i];
+                if (a.type === "stroke" && a.eraser) continue;
+                if (hits(a, x, y, tol)) return a;
+            }
+            return null;
+        }
+
+        /* ============================================================
+           6. Renderer
+           ============================================================ */
+        function applyView(c) {
+            const v = page().view;
+            c.setTransform(v.scale * dpr, 0, 0, v.scale * dpr, v.ox * dpr, v.oy * dpr);
+        }
+
+        function setStrokeStyle(c, a) {
+            c.globalCompositeOperation = a.eraser ? "destination-out" : "source-over";
+            c.strokeStyle = a.eraser ? "#000" : a.color;
+            c.fillStyle = a.eraser ? "#000" : a.color;
+            c.lineCap = "round";
+            c.lineJoin = "round";
+        }
+
+        /**
+         * One smoothed segment of a freehand stroke.
+         * i = 1..n-1 draws a curve through the midpoints; i = n draws the final tail.
+         */
+        function strokeSeg(c, a, i) {
+            const p = a.pts;
+            const n = p.length;
+
+            c.beginPath();
+
+            if (i === n) {
+                const s = mid(p[n - 2], p[n - 1]);
+                c.lineWidth = p[n - 1].w;
+                c.moveTo(s.x, s.y);
+                c.lineTo(p[n - 1].x, p[n - 1].y);
+            } else {
+                const s = i === 1 ? p[0] : mid(p[i - 2], p[i - 1]);
+                const e = mid(p[i - 1], p[i]);
+                c.lineWidth = p[i - 1].w;
+                c.moveTo(s.x, s.y);
+                c.quadraticCurveTo(p[i - 1].x, p[i - 1].y, e.x, e.y);
+            }
+
+            c.stroke();
+        }
+
+        function drawStroke(c, a) {
+            const p = a.pts;
+            if (!p.length) return;
+
+            setStrokeStyle(c, a);
+
+            if (p.length === 1) {
+                c.beginPath();
+                c.arc(p[0].x, p[0].y, p[0].w / 2, 0, Math.PI * 2);
+                c.fill();
                 return;
             }
 
-            // Save existing drawing
-            const imageData = ctx.getImageData(
-                0, 0, oldWidth, oldHeight
+            for (let i = 1; i < p.length; i++) strokeSeg(c, a, i);
+            strokeSeg(c, a, p.length);
+        }
+
+        function arrowHead(a) {
+            const ang = Math.atan2(a.y2 - a.y1, a.x2 - a.x1);
+            const L = Math.max(12, a.size * 4);
+            return [
+                [a.x2 - L * Math.cos(ang - Math.PI / 6), a.y2 - L * Math.sin(ang - Math.PI / 6)],
+                [a.x2 - L * Math.cos(ang + Math.PI / 6), a.y2 - L * Math.sin(ang + Math.PI / 6)]
+            ];
+        }
+
+        function drawShape(c, a) {
+            c.strokeStyle = a.color;
+            c.lineWidth = a.size;
+            c.lineCap = "round";
+            c.lineJoin = "round";
+            c.beginPath();
+
+            if (a.kind === "line") {
+                c.moveTo(a.x1, a.y1);
+                c.lineTo(a.x2, a.y2);
+            } else if (a.kind === "rect") {
+                c.rect(a.x1, a.y1, a.x2 - a.x1, a.y2 - a.y1);
+            } else if (a.kind === "ellipse") {
+                c.ellipse((a.x1 + a.x2) / 2, (a.y1 + a.y2) / 2, Math.abs(a.x2 - a.x1) / 2, Math.abs(a.y2 - a.y1) / 2, 0, 0, Math.PI * 2);
+            } else if (a.kind === "arrow") {
+                const [h1, h2] = arrowHead(a);
+                c.moveTo(a.x1, a.y1);
+                c.lineTo(a.x2, a.y2);
+                c.moveTo(h1[0], h1[1]);
+                c.lineTo(a.x2, a.y2);
+                c.lineTo(h2[0], h2[1]);
+            }
+
+            c.stroke();
+        }
+
+        function drawText(c, a) {
+            c.fillStyle = a.color;
+            c.font = a.fs + "px sans-serif";
+            c.textBaseline = "top";
+            a.text.split("\n").forEach((line, i) => c.fillText(line, a.x, a.y + i * a.fs * 1.25));
+        }
+
+        function drawAction(c, a) {
+            c.save();
+            if (a.type === "stroke") drawStroke(c, a);
+            else if (a.type === "shape") drawShape(c, a);
+            else if (a.type === "text") drawText(c, a);
+            c.restore();
+        }
+
+        function rebuildInk() {
+            ictx.setTransform(1, 0, 0, 1, 0, 0);
+            ictx.clearRect(0, 0, inkCanvas.width, inkCanvas.height);
+            applyView(ictx);
+            visibleActions(page()).forEach((a) => drawAction(ictx, a));
+        }
+
+        function luminance(hex) {
+            const n = parseInt(hex.slice(1), 16);
+            return (0.299 * ((n >> 16) & 255) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255)) / 255;
+        }
+
+        function drawGrid(v) {
+            if (state.grid === "none" || CONFIG.grid * v.scale < 8) return;
+
+            const G = CONFIG.grid;
+            applyView(ctx);
+
+            const x0 = -v.ox / v.scale;
+            const y0 = -v.oy / v.scale;
+            const x1 = (canvas.width / dpr - v.ox) / v.scale;
+            const y1 = (canvas.height / dpr - v.oy) / v.scale;
+            const sx = Math.floor(x0 / G) * G;
+            const sy = Math.floor(y0 / G) * G;
+            const color = luminance(state.bg) > 0.5 ? "rgba(0,0,0,0.16)" : "rgba(255,255,255,0.14)";
+
+            if (state.grid === "lines") {
+                ctx.strokeStyle = color;
+                ctx.lineWidth = 1 / v.scale;
+                ctx.beginPath();
+                for (let x = sx; x <= x1; x += G) { ctx.moveTo(x, y0); ctx.lineTo(x, y1); }
+                for (let y = sy; y <= y1; y += G) { ctx.moveTo(x0, y); ctx.lineTo(x1, y); }
+                ctx.stroke();
+            } else {
+                ctx.fillStyle = color;
+                const r = 1.5 / v.scale;
+                for (let x = sx; x <= x1; x += G) {
+                    for (let y = sy; y <= y1; y += G) ctx.fillRect(x - r, y - r, r * 2, r * 2);
+                }
+            }
+        }
+
+        function drawSelection(v) {
+            const a = state.selection;
+            if (!a) return;
+            const b = boundsOf(a);
+            const pad = 6;
+            ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+            ctx.save();
+            ctx.strokeStyle = "#38bdf8";
+            ctx.lineWidth = 1.5;
+            ctx.setLineDash([6, 4]);
+            ctx.strokeRect(b.x0 * v.scale + v.ox - pad, b.y0 * v.scale + v.oy - pad,
+                (b.x1 - b.x0) * v.scale + pad * 2, (b.y1 - b.y0) * v.scale + pad * 2);
+            ctx.restore();
+        }
+
+        function render() {
+            if (needRebuild) { rebuildInk(); needRebuild = false; }
+
+            const v = page().view;
+
+            ctx.setTransform(1, 0, 0, 1, 0, 0);
+            ctx.globalCompositeOperation = "source-over";
+            ctx.fillStyle = state.bg;
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+            drawGrid(v);
+
+            ctx.setTransform(1, 0, 0, 1, 0, 0);
+            ctx.drawImage(inkCanvas, 0, 0);
+
+            if (preview) {
+                applyView(ctx);
+                drawAction(ctx, preview);
+            }
+
+            if (writeStrokes.length || writeBusy.length) {
+                applyView(ctx);
+                writeStrokes.concat(writeBusy).forEach((s) => {
+                    if (s.pg === page()) drawAction(ctx, s);
+                });
+            }
+
+            drawSelection(v);
+
+            $("zoomButton").textContent = Math.round(v.scale * 100) + "%";
+        }
+
+        function requestRender() {
+            if (raf) return;
+            raf = requestAnimationFrame(() => { raf = 0; render(); });
+        }
+
+        function viewChanged() {
+            needRebuild = true;
+            requestRender();
+        }
+
+        function resize() {
+            dpr = window.devicePixelRatio || 1;
+            canvas.width = Math.round(window.innerWidth * dpr);
+            canvas.height = Math.round(window.innerHeight * dpr);
+            inkCanvas.width = canvas.width;
+            inkCanvas.height = canvas.height;
+            needRebuild = true;
+            render();
+        }
+
+        window.addEventListener("resize", resize);
+
+        /* ============================================================
+           7. History: commit, undo, redo, clear, delete
+           ============================================================ */
+        const undoButton = $("undoButton");
+        const redoButton = $("redoButton");
+
+        function updateHistoryButtons() {
+            undoButton.disabled = page().actions.length === 0;
+            redoButton.disabled = page().redo.length === 0;
+        }
+
+        function commit(action) {
+            const pg = page();
+            pg.actions.push(action);
+            pg.redo.length = 0;
+            updateHistoryButtons();
+            scheduleSave();
+        }
+
+        function addActionTo(pg, action) {
+            pg.actions.push(action);
+            pg.redo.length = 0;
+            if (pg === page()) {
+                updateHistoryButtons();
+                applyView(ictx);
+                drawAction(ictx, action);
+            }
+            scheduleSave();
+        }
+
+        function undo() {
+            if (mode === "draw" || mode === "move") return;
+            commitText();
+
+            if (writeStrokes.length) {
+                writeStrokes.pop();
+                if (!writeStrokes.length) clearTimeout(writeTimer);
+                render();
+                return;
+            }
+
+            const pg = page();
+            if (!pg.actions.length) return;
+
+            const a = pg.actions.pop();
+            if (a.type === "move") translate(a.target, -a.dx, -a.dy);
+            pg.redo.push(a);
+
+            state.selection = null;
+            needRebuild = true;
+            render();
+            updateHistoryButtons();
+            scheduleSave();
+        }
+
+        function redo() {
+            if (mode === "draw" || mode === "move") return;
+            commitText();
+
+            const pg = page();
+            if (!pg.redo.length) return;
+
+            const a = pg.redo.pop();
+            if (a.type === "move") translate(a.target, a.dx, a.dy);
+            pg.actions.push(a);
+
+            state.selection = null;
+            needRebuild = true;
+            render();
+            updateHistoryButtons();
+            scheduleSave();
+        }
+
+        function clearPage() {
+            commitText();
+            writeStrokes = [];
+            clearTimeout(writeTimer);
+
+            const acts = page().actions;
+            if (!acts.length || acts[acts.length - 1].type === "clear") return;
+
+            state.selection = null;
+            commit({ type: "clear" });
+            needRebuild = true;
+            render();
+            announce("Page cleared");
+        }
+
+        function deleteSelected() {
+            if (!state.selection) return;
+            commit({ type: "delete", target: state.selection });
+            state.selection = null;
+            needRebuild = true;
+            render();
+            announce("Object deleted");
+        }
+
+        undoButton.addEventListener("click", undo);
+        redoButton.addEventListener("click", redo);
+        $("clearButton").addEventListener("click", clearPage);
+
+        /* ============================================================
+           8. Pointer input (mouse, pen, touch)
+           ============================================================ */
+        const touches = new Map();
+        let mode = "none";            // none | draw | pan | move | gesture
+        let activeId = null;
+        let panStart = null;
+        let moveState = null;
+        let gesture = null;
+        let lastPen = 0;
+        let penDown = false;
+        let spaceDown = false;
+
+        function toWorld(e) {
+            const v = page().view;
+            return { x: (e.clientX - v.ox) / v.scale, y: (e.clientY - v.oy) / v.scale };
+        }
+
+        function makePoint(e) {
+            const p = toWorld(e);
+            const base = state.tool === "eraser" ? state.size * 3 + 6 : state.size;
+            // Pen pressure: 0.5 is "normal". Mouse and touch report no real pressure.
+            const factor = e.pointerType === "pen" ? 0.2 + 1.6 * (e.pressure || 0.5) : 1;
+            return { x: p.x, y: p.y, w: base * factor, t: e.timeStamp };
+        }
+
+        function penIsActive() {
+            return penDown || performance.now() - lastPen < 1500;
+        }
+
+        function cancelCurrent() {
+            if (mode === "move" && moveState && state.selection) {
+                translate(state.selection, -moveState.ax, -moveState.ay);
+                needRebuild = true;
+            }
+            if (current && current.write) {
+                const i = writeStrokes.indexOf(current);
+                if (i >= 0) writeStrokes.splice(i, 1);
+            } else if (current && current.type === "stroke") {
+                needRebuild = true;
+            }
+            current = null;
+            preview = null;
+            if (mode === "draw" || mode === "move") mode = "none";
+            requestRender();
+        }
+
+        function startPan(e) {
+            const v = page().view;
+            panStart = { x: e.clientX, y: e.clientY, ox: v.ox, oy: v.oy };
+            mode = "pan";
+            canvas.style.cursor = "grabbing";
+        }
+
+        function startGesture() {
+            const [a, b] = [...touches.values()];
+            const v = page().view;
+            gesture = {
+                d0: Math.hypot(a.x - b.x, a.y - b.y) || 1,
+                c0: { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 },
+                v0: { scale: v.scale, ox: v.ox, oy: v.oy }
+            };
+            mode = "gesture";
+        }
+
+        function updateGesture() {
+            const pts = [...touches.values()];
+            if (pts.length < 2) return;
+            const [a, b] = pts;
+            const d = Math.hypot(a.x - b.x, a.y - b.y) || 1;
+            const c = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+            const g = gesture;
+            const v = page().view;
+            const s = clamp(g.v0.scale * d / g.d0, CONFIG.minScale, CONFIG.maxScale);
+            const wx = (g.c0.x - g.v0.ox) / g.v0.scale;
+            const wy = (g.c0.y - g.v0.oy) / g.v0.scale;
+            v.scale = s;
+            v.ox = c.x - wx * s;
+            v.oy = c.y - wy * s;
+            viewChanged();
+        }
+
+        function startAction(e) {
+            const t = state.tool;
+            const p = toWorld(e);
+            const v = page().view;
+
+            if (t === "text") {
+                openText(e.clientX, e.clientY, p);
+                return;
+            }
+
+            if (t === "select") {
+                state.selection = hitTest(page(), p.x, p.y, 8 / v.scale);
+                if (state.selection) {
+                    mode = "move";
+                    moveState = { sx: p.x, sy: p.y, ax: 0, ay: 0 };
+                }
+                requestRender();
+                return;
+            }
+
+            mode = "draw";
+
+            if (t === "write") {
+                clearTimeout(writeTimer);
+                current = { type: "stroke", write: true, pg: page(), eraser: false, color: state.color, pts: [makePoint(e)] };
+                writeStrokes.push(current);
+                requestRender();
+                return;
+            }
+
+            if (t === "pen" || t === "eraser") {
+                current = { type: "stroke", eraser: t === "eraser", color: state.color, pts: [makePoint(e)] };
+                applyView(ictx);
+                drawAction(ictx, current);
+                requestRender();
+            } else {
+                current = {
+                    type: "shape", kind: t, color: state.color, size: state.size,
+                    x1: p.x, y1: p.y, x2: p.x, y2: p.y
+                };
+                preview = current;
+                requestRender();
+            }
+        }
+
+        function moveAction(e) {
+            if (current.write) {
+                const evs = (e.getCoalescedEvents && e.getCoalescedEvents()) || [];
+                (evs.length ? evs : [e]).forEach((ev) => current.pts.push(makePoint(ev)));
+                requestRender();
+                return;
+            }
+
+            if (current.type === "stroke") {
+                const evs = (e.getCoalescedEvents && e.getCoalescedEvents()) || [];
+                const list = evs.length ? evs : [e];
+
+                applyView(ictx);
+                for (const ev of list) {
+                    current.pts.push(makePoint(ev));
+                    const n = current.pts.length;
+                    if (n >= 2) {
+                        ictx.save();
+                        setStrokeStyle(ictx, current);
+                        strokeSeg(ictx, current, n - 1);
+                        ictx.restore();
+                    }
+                }
+                requestRender();
+                return;
+            }
+
+            const p = toWorld(e);
+            let x2 = p.x, y2 = p.y;
+
+            if (e.shiftKey) {
+                const dx = x2 - current.x1, dy = y2 - current.y1;
+                if (current.kind === "rect" || current.kind === "ellipse") {
+                    const m = Math.max(Math.abs(dx), Math.abs(dy));
+                    x2 = current.x1 + (dx < 0 ? -m : m);
+                    y2 = current.y1 + (dy < 0 ? -m : m);
+                } else {
+                    const step = Math.PI / 4;
+                    const ang = Math.round(Math.atan2(dy, dx) / step) * step;
+                    const len = Math.hypot(dx, dy);
+                    x2 = current.x1 + len * Math.cos(ang);
+                    y2 = current.y1 + len * Math.sin(ang);
+                }
+            }
+
+            current.x2 = x2;
+            current.y2 = y2;
+            requestRender();
+        }
+
+        function finishAction() {
+            if (!current) return;
+
+            if (current.write) {
+                current = null;
+                scheduleRecognize();
+                requestRender();
+                return;
+            }
+
+            if (current.type === "stroke") {
+                if (current.pts.length >= 2) {
+                    applyView(ictx);
+                    ictx.save();
+                    setStrokeStyle(ictx, current);
+                    strokeSeg(ictx, current, current.pts.length);
+                    ictx.restore();
+                }
+                commit(current);
+            } else {
+                const len = Math.hypot(current.x2 - current.x1, current.y2 - current.y1) * page().view.scale;
+                if (len >= 3) {
+                    commit(current);
+                    applyView(ictx);
+                    drawAction(ictx, current);
+                }
+            }
+
+            current = null;
+            preview = null;
+            requestRender();
+        }
+
+        function finishMove() {
+            const m = moveState;
+            moveState = null;
+            if (!m || !state.selection) return;
+
+            if (Math.hypot(m.ax, m.ay) * page().view.scale >= 1) {
+                commit({ type: "move", target: state.selection, dx: m.ax, dy: m.ay });
+            } else {
+                translate(state.selection, -m.ax, -m.ay);
+                needRebuild = true;
+            }
+            requestRender();
+        }
+
+        canvas.addEventListener("pointerdown", (e) => {
+            e.preventDefault();
+            commitText();
+
+            if (e.pointerType === "touch") {
+                // Palm rejection: ignore touches while a pen is in use.
+                if (penIsActive()) return;
+
+                touches.set(e.pointerId, { x: e.clientX, y: e.clientY });
+
+                if (touches.size === 2) {
+                    cancelCurrent();
+                    startGesture();
+                    return;
+                }
+                if (touches.size > 2) return;
+            } else if (e.pointerType === "pen") {
+                lastPen = performance.now();
+                penDown = true;
+            }
+
+            if (mode === "gesture") return;
+
+            try { canvas.setPointerCapture(e.pointerId); } catch (err) { /* ignore */ }
+            activeId = e.pointerId;
+
+            if (e.button === 1 || e.button === 2 || spaceDown || state.tool === "hand") {
+                startPan(e);
+                return;
+            }
+
+            if (e.pointerType === "mouse" && e.button !== 0) return;
+
+            startAction(e);
+        });
+
+        canvas.addEventListener("pointermove", (e) => {
+            if (e.pointerType === "touch") {
+                if (!touches.has(e.pointerId)) return;
+                touches.set(e.pointerId, { x: e.clientX, y: e.clientY });
+            }
+
+            if (mode === "gesture") {
+                e.preventDefault();
+                updateGesture();
+                return;
+            }
+
+            if (e.pointerId !== activeId) return;
+
+            if (mode === "pan") {
+                e.preventDefault();
+                const v = page().view;
+                v.ox = panStart.ox + (e.clientX - panStart.x);
+                v.oy = panStart.oy + (e.clientY - panStart.y);
+                viewChanged();
+            } else if (mode === "move" && state.selection) {
+                e.preventDefault();
+                const p = toWorld(e);
+                const tx = p.x - moveState.sx;
+                const ty = p.y - moveState.sy;
+                translate(state.selection, tx - moveState.ax, ty - moveState.ay);
+                moveState.ax = tx;
+                moveState.ay = ty;
+                viewChanged();
+            } else if (mode === "draw" && current) {
+                e.preventDefault();
+                moveAction(e);
+            }
+        });
+
+        function endPointer(e) {
+            if (e.pointerType === "touch") {
+                touches.delete(e.pointerId);
+                if (mode === "gesture") {
+                    if (touches.size < 2) { mode = "none"; gesture = null; scheduleSave(); }
+                    return;
+                }
+            } else if (e.pointerType === "pen") {
+                penDown = false;
+            }
+
+            if (e.pointerId !== activeId) return;
+
+            if (mode === "draw") finishAction();
+            if (mode === "move") finishMove();
+            if (mode === "pan") { scheduleSave(); updateCursor(); }
+
+            mode = "none";
+            activeId = null;
+        }
+
+        canvas.addEventListener("pointerup", endPointer);
+        canvas.addEventListener("pointercancel", endPointer);
+        canvas.addEventListener("lostpointercapture", endPointer);
+        canvas.addEventListener("contextmenu", (e) => e.preventDefault());
+
+        function zoomAt(cx, cy, factor) {
+            const v = page().view;
+            const s = clamp(v.scale * factor, CONFIG.minScale, CONFIG.maxScale);
+            const wx = (cx - v.ox) / v.scale;
+            const wy = (cy - v.oy) / v.scale;
+            v.scale = s;
+            v.ox = cx - wx * s;
+            v.oy = cy - wy * s;
+            viewChanged();
+            scheduleSave();
+        }
+
+        canvas.addEventListener("wheel", (e) => {
+            e.preventDefault();
+            if (mode === "draw" || mode === "gesture" || mode === "move") return;
+            let dy = e.deltaY;
+            if (e.deltaMode === 1) dy *= 33;
+            zoomAt(e.clientX, e.clientY, Math.exp(-dy * (e.ctrlKey ? 0.01 : 0.0015)));
+        }, { passive: false });
+
+        $("zoomButton").addEventListener("click", () => {
+            const v = page().view;
+            v.scale = 1; v.ox = 0; v.oy = 0;
+            viewChanged();
+            scheduleSave();
+        });
+
+        /* ============================================================
+           9. Text tool (typed)
+           ============================================================ */
+        let textEl = null;
+        let textInfo = null;
+
+        function autoGrow(ta) {
+            ta.style.width = "0px";
+            ta.style.width = Math.max(80, ta.scrollWidth + 6) + "px";
+            ta.style.height = "auto";
+            ta.style.height = (ta.scrollHeight + 2) + "px";
+        }
+
+        function openText(sx, sy, p) {
+            commitText();
+
+            const v = page().view;
+            const fs = 12 + state.size * 3;
+            const ta = document.createElement("textarea");
+
+            ta.className = "text-input";
+            ta.wrap = "off";
+            ta.rows = 1;
+            ta.setAttribute("aria-label", "Type text, Enter to finish, Escape to cancel");
+            ta.style.left = (sx - 1) + "px";
+            ta.style.top = (sy - 1) + "px";
+            ta.style.fontSize = (fs * v.scale) + "px";
+            ta.style.color = state.color;
+            document.body.appendChild(ta);
+
+            textEl = ta;
+            textInfo = { x: p.x, y: p.y, fs, color: state.color, cancelled: false };
+
+            ta.addEventListener("input", () => autoGrow(ta));
+            ta.addEventListener("keydown", (ev) => {
+                ev.stopPropagation();
+                if (ev.key === "Escape") {
+                    textInfo.cancelled = true;
+                    commitText();
+                } else if (ev.key === "Enter" && !ev.shiftKey) {
+                    ev.preventDefault();
+                    commitText();
+                }
+            });
+            ta.addEventListener("blur", commitText);
+
+            autoGrow(ta);
+            setTimeout(() => ta.focus(), 0);
+        }
+
+        function commitText() {
+            if (!textEl) return;
+
+            const ta = textEl;
+            const info = textInfo;
+            textEl = null;
+            textInfo = null;
+
+            const value = ta.value.replace(/\s+$/, "");
+            ta.remove();
+
+            if (info.cancelled || !value.trim()) return;
+
+            addActionTo(page(), { type: "text", x: info.x, y: info.y, text: value, color: info.color, fs: info.fs });
+            requestRender();
+        }
+
+        /* ============================================================
+           10. Handwriting to text (Google Input Tools, needs internet)
+           ============================================================ */
+        let writeStrokes = [];   // strokes waiting to be recognised
+        let writeBusy = [];      // strokes sent for recognition (still shown)
+        let writeTimer = 0;
+        let flow = null;         // running paragraph: { pg, items, x0, y0, fs, color, maxX, breakNext }
+
+        function scheduleRecognize() {
+            clearTimeout(writeTimer);
+            writeTimer = setTimeout(recognize, CONFIG.writeDelayMs);
+        }
+
+        /** Last word of the running paragraph, or null when a new paragraph must start. */
+        function flowActive(pg) {
+            if (!flow || flow.pg !== pg) return null;
+            flow.items = flow.items.filter((a) => pg.actions.includes(a));
+            const last = flow.items[flow.items.length - 1];
+            if (!last || pg.actions[pg.actions.length - 1] !== last) return null;
+            return last;
+        }
+
+        function placeWords(pg, text, bx, by, bh, color) {
+            const words = text.split(/\s+/).filter(Boolean);
+
+            if (!flowActive(pg)) {
+                const v = pg.view;
+                const fs = clamp(Math.round(Math.max(bh * 0.85, 12 + state.size * 3)), 14, 160);
+                const right = (window.innerWidth - 24 - v.ox) / v.scale;
+                flow = {
+                    pg, items: [], x0: bx, y0: by, fs, color,
+                    maxX: Math.max(right, bx + 300 / v.scale),
+                    breakNext: false
+                };
+            }
+
+            const f = flow;
+
+            words.forEach((w) => {
+                const width = measureText(w, f.fs);
+                const prev = f.items[f.items.length - 1];
+                let x = f.x0, y = f.y0;
+
+                if (prev) {
+                    const noSpace = /^[.,!?;:)\]]/.test(w);
+                    x = prev.x + prev.w + (noSpace ? 0 : measureText(" ", f.fs));
+                    y = prev.y;
+                    if (f.breakNext || (x + width > f.maxX && x > f.x0)) {
+                        x = f.x0;
+                        y = prev.y + f.fs * 1.25;
+                    }
+                }
+
+                f.breakNext = false;
+
+                const action = { type: "text", x, y, text: w, color: f.color, fs: f.fs, w: width };
+                f.items.push(action);
+                addActionTo(pg, action);
+            });
+        }
+
+        async function newLine() {
+            if (writeStrokes.length) await recognize();
+            if (flowActive(page())) {
+                flow.breakNext = true;
+                showToast("New line");
+            }
+        }
+
+        async function recognize() {
+            clearTimeout(writeTimer);
+            if (!writeStrokes.length) return;
+
+            const batch = writeStrokes.splice(0);
+            const pg = batch[0].pg;
+            writeBusy.push(...batch);
+
+            let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+            batch.forEach((s) => s.pts.forEach((p) => {
+                minX = Math.min(minX, p.x); maxX = Math.max(maxX, p.x);
+                minY = Math.min(minY, p.y); maxY = Math.max(maxY, p.y);
+            }));
+
+            const pad = 10;
+            const t0 = Math.min(...batch.map((s) => s.pts[0].t));
+            const inkData = batch.map((s) => [
+                s.pts.map((p) => Math.round(p.x - minX + pad)),
+                s.pts.map((p) => Math.round(p.y - minY + pad)),
+                s.pts.map((p) => Math.max(0, Math.round(p.t - t0)))
+            ]);
+
+            const body = {
+                options: "enable_pre_space",
+                requests: [{
+                    writing_guide: {
+                        writing_area_width: Math.round(maxX - minX + pad * 2),
+                        writing_area_height: Math.round(maxY - minY + pad * 2)
+                    },
+                    ink: inkData,
+                    language: state.lang,
+                    max_num_results: 1
+                }]
+            };
+
+            let text = "";
+            try {
+                const res = await fetch(CONFIG.handwritingUrl, {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify(body)
+                });
+                const data = await res.json();
+                if (data[0] !== "SUCCESS") throw new Error("Recognition failed");
+                text = String(data[1][0][1][0] || "").trim();
+            } catch (err) {
+                console.warn("Handwriting recognition failed:", err);
+            }
+
+            writeBusy = writeBusy.filter((s) => !batch.includes(s));
+
+            if (state.pages.includes(pg)) {
+                if (text) {
+                    placeWords(pg, text, minX, minY, maxY - minY, batch[0].color);
+                } else {
+                    // Could not read it: keep the handwriting as a normal drawing.
+                    batch.forEach((s) => addActionTo(pg, { type: "stroke", eraser: false, color: s.color, pts: s.pts }));
+                    showToast("Couldn't read the handwriting (check your internet). Kept it as a drawing.");
+                }
+            }
+
+            requestRender();
+        }
+
+        $("newLineButton").addEventListener("click", newLine);
+
+        $("langSelect").addEventListener("change", () => {
+            state.lang = $("langSelect").value;
+            scheduleSave();
+        });
+
+        /* ============================================================
+           11. Pages
+           ============================================================ */
+        function updatePageUI() {
+            $("pageLabel").textContent = "Page " + (state.cur + 1) + " / " + state.pages.length;
+            $("prevPage").disabled = state.cur === 0;
+            $("nextPage").disabled = state.cur === state.pages.length - 1;
+            updateHistoryButtons();
+        }
+
+        function goToPage(i) {
+            commitText();
+            if (writeStrokes.length) recognize();
+            if (mode === "draw" || mode === "move") cancelCurrent();
+            state.selection = null;
+            state.cur = clamp(i, 0, state.pages.length - 1);
+            needRebuild = true;
+            render();
+            updatePageUI();
+            scheduleSave();
+            announce("Page " + (state.cur + 1) + " of " + state.pages.length);
+        }
+
+        $("prevPage").addEventListener("click", () => goToPage(state.cur - 1));
+        $("nextPage").addEventListener("click", () => goToPage(state.cur + 1));
+
+        $("addPage").addEventListener("click", () => {
+            state.pages.splice(state.cur + 1, 0, newPage());
+            goToPage(state.cur + 1);
+        });
+
+        $("deletePage").addEventListener("click", async () => {
+            const only = state.pages.length === 1;
+            const ok = await confirmDialog(
+                only ? "This is the only page. Clear it completely? This cannot be undone."
+                     : "Delete page " + (state.cur + 1) + "? This cannot be undone.",
+                only ? "Clear page" : "Delete page"
             );
+            if (!ok) return;
+            if (only) state.pages[0] = newPage();
+            else state.pages.splice(state.cur, 1);
+            goToPage(Math.min(state.cur, state.pages.length - 1));
+        });
 
-            // Resize
-            canvas.width = newWidth;
-            canvas.height = newHeight;
+        /* ============================================================
+           12. Persistence: serialize, deserialize, auto-save
+           ============================================================ */
+        let saveTimer = 0;
 
-            // Restore brush settings
-            configureBrush();
-
-            // Restore drawing
-            ctx.putImageData(imageData, 0, 0);
+        function setSaveStatus(text) {
+            $("saveStatus").textContent = text;
         }
 
-        // Initial setup
-        function initializeCanvas() {
-            canvas.width = window.innerWidth;
-            canvas.height = window.innerHeight;
-            configureBrush();
+        function compactAction(a) {
+            if (a.type === "stroke") {
+                return { type: "stroke", eraser: !!a.eraser, color: a.color, pts: a.pts.map((p) => [round1(p.x), round1(p.y), round2(p.w)]) };
+            }
+            if (a.type === "shape") {
+                return { type: "shape", kind: a.kind, color: a.color, size: a.size, x1: round1(a.x1), y1: round1(a.y1), x2: round1(a.x2), y2: round1(a.y2) };
+            }
+            return { type: "text", x: round1(a.x), y: round1(a.y), text: a.text, color: a.color, fs: a.fs, w: a.w };
         }
 
-        initializeCanvas();
-
-        window.addEventListener("resize", resizeCanvas);
-
-        // Get pointer coordinates
-        function getCoordinates(event) {
-            const rect = canvas.getBoundingClientRect();
-
+        /** Project as plain JSON. Only visible objects are stored (deletes and moves are baked in). */
+        function serialize() {
             return {
-                x: (event.clientX - rect.left) * (canvas.width / rect.width),
-                y: (event.clientY - rect.top) * (canvas.height / rect.height)
+                v: CONFIG.formatVersion,
+                saved: new Date().toISOString(),
+                cur: state.cur,
+                tool: state.tool,
+                color: state.color,
+                size: state.size,
+                bg: state.bg,
+                grid: state.grid,
+                lang: state.lang,
+                theme: state.theme,
+                pages: state.pages.map((pg) => ({
+                    view: pg.view,
+                    actions: visibleActions(pg).map(compactAction)
+                }))
             };
         }
 
-        // Draw dot
-        function drawDot(x, y) {
-            ctx.beginPath();
-            ctx.arc(x, y, BRUSH_SIZE / 2, 0, Math.PI * 2);
-            ctx.fill();
+        const isNum = (n) => typeof n === "number" && Number.isFinite(n);
+        const isColor = (c) => typeof c === "string" && /^#[0-9a-f]{6}$/i.test(c);
+
+        function parseAction(a) {
+            if (!a || typeof a !== "object") throw new Error("bad action");
+            if (a.type === "stroke") {
+                if (!isColor(a.color) || !Array.isArray(a.pts) || !a.pts.length) throw new Error("bad stroke");
+                const pts = a.pts.map((p) => {
+                    if (!Array.isArray(p) || !isNum(p[0]) || !isNum(p[1]) || !isNum(p[2])) throw new Error("bad point");
+                    return { x: p[0], y: p[1], w: p[2] };
+                });
+                return { type: "stroke", eraser: !!a.eraser, color: a.color, pts };
+            }
+            if (a.type === "shape") {
+                if (!["line", "rect", "ellipse", "arrow"].includes(a.kind) || !isColor(a.color) ||
+                    ![a.size, a.x1, a.y1, a.x2, a.y2].every(isNum)) throw new Error("bad shape");
+                return { type: "shape", kind: a.kind, color: a.color, size: a.size, x1: a.x1, y1: a.y1, x2: a.x2, y2: a.y2 };
+            }
+            if (a.type === "text") {
+                if (typeof a.text !== "string" || !isColor(a.color) || ![a.x, a.y, a.fs].every(isNum)) throw new Error("bad text");
+                const out = { type: "text", x: a.x, y: a.y, text: a.text, color: a.color, fs: a.fs };
+                if (isNum(a.w)) out.w = a.w;
+                return out;
+            }
+            throw new Error("unknown action");
         }
 
-        // Start drawing
-        canvas.addEventListener("pointerdown", (event) => {
+        /** Validates a project object and returns it in memory form. Throws if anything is wrong. */
+        function parseProject(data) {
+            if (!data || data.v !== CONFIG.formatVersion || !Array.isArray(data.pages) || !data.pages.length) {
+                throw new Error("Not a canvas project");
+            }
 
-            event.preventDefault();
+            const pages = data.pages.map((pg) => ({
+                view: {
+                    scale: clamp(isNum(pg.view && pg.view.scale) ? pg.view.scale : 1, CONFIG.minScale, CONFIG.maxScale),
+                    ox: isNum(pg.view && pg.view.ox) ? pg.view.ox : 0,
+                    oy: isNum(pg.view && pg.view.oy) ? pg.view.oy : 0
+                },
+                redo: [],
+                actions: (Array.isArray(pg.actions) ? pg.actions : []).map(parseAction)
+            }));
 
-            drawing = true;
-
-            canvas.setPointerCapture(event.pointerId);
-
-            const point = getCoordinates(event);
-
-            lastX = point.x;
-            lastY = point.y;
-
-            drawDot(lastX, lastY);
-        });
-
-        // Continue drawing
-        canvas.addEventListener("pointermove", (event) => {
-
-            if (!drawing) return;
-
-            event.preventDefault();
-
-            const point = getCoordinates(event);
-
-            ctx.beginPath();
-            ctx.moveTo(lastX, lastY);
-            ctx.lineTo(point.x, point.y);
-            ctx.stroke();
-
-            lastX = point.x;
-            lastY = point.y;
-        });
-
-        // Stop drawing
-        function stopDrawing() {
-            drawing = false;
+            return {
+                pages,
+                cur: clamp((data.cur | 0), 0, pages.length - 1),
+                tool: CONFIG.cursors[data.tool] ? data.tool : state.tool,
+                color: isColor(data.color) ? data.color : state.color,
+                size: data.size >= 1 && data.size <= 40 ? data.size : state.size,
+                bg: isColor(data.bg) ? data.bg : state.bg,
+                grid: CONFIG.gridModes.includes(data.grid) ? data.grid : state.grid,
+                lang: data.lang === "en" || data.lang === "ta" ? data.lang : state.lang,
+                theme: data.theme === "dark" || data.theme === "light" ? data.theme : state.theme
+            };
         }
 
-        canvas.addEventListener("pointerup", stopDrawing);
-        canvas.addEventListener("pointercancel", stopDrawing);
-        canvas.addEventListener("lostpointercapture", stopDrawing);
+        function applyProject(project) {
+            Object.assign(state, project, { selection: null });
+        }
 
-        // Fullscreen
+        function scheduleSave() {
+            setSaveStatus("Saving…");
+            clearTimeout(saveTimer);
+            saveTimer = setTimeout(saveState, CONFIG.saveDelayMs);
+        }
+
+        let warnedStorage = false;
+
+        function saveState() {
+            try {
+                localStorage.setItem(CONFIG.storageKey, JSON.stringify(serialize()));
+                setSaveStatus("All changes saved");
+            } catch (err) {
+                console.warn("Could not save:", err);
+                setSaveStatus("Not saved");
+                if (!warnedStorage) {
+                    warnedStorage = true;
+                    showToast("Auto-save is full or blocked. Use Export to keep your work.");
+                }
+            }
+        }
+
+        function loadState() {
+            try {
+                const raw = localStorage.getItem(CONFIG.storageKey);
+                if (raw) applyProject(parseProject(JSON.parse(raw)));
+            } catch (err) {
+                console.warn("Could not restore the saved drawing:", err);
+                state.pages = [newPage()];
+                state.cur = 0;
+            }
+        }
+
+        document.addEventListener("visibilitychange", () => {
+            if (document.visibilityState === "hidden") { clearTimeout(saveTimer); saveState(); }
+        });
+
+        /* ============================================================
+           13. Export and import
+           ============================================================ */
+        function strokePathData(pts) {
+            const f = (n) => round2(n);
+            const n = pts.length;
+            let d = "M" + f(pts[0].x) + " " + f(pts[0].y);
+            for (let i = 1; i < n; i++) {
+                const m = mid(pts[i - 1], pts[i]);
+                d += " Q" + f(pts[i - 1].x) + " " + f(pts[i - 1].y) + " " + f(m.x) + " " + f(m.y);
+            }
+            return d + " L" + f(pts[n - 1].x) + " " + f(pts[n - 1].y);
+        }
+
+        function strokeSvg(a, color) {
+            const p = a.pts;
+            if (p.length === 1) {
+                return '<circle cx="' + round2(p[0].x) + '" cy="' + round2(p[0].y) + '" r="' + round2(p[0].w / 2) + '" fill="' + color + '"/>';
+            }
+            const avg = p.reduce((s, q) => s + q.w, 0) / p.length;
+            return '<path d="' + strokePathData(p) + '" fill="none" stroke="' + color + '" stroke-width="' + round2(avg) +
+                '" stroke-linecap="round" stroke-linejoin="round"/>';
+        }
+
+        function actionSvg(a) {
+            if (a.type === "stroke") return strokeSvg(a, a.color);
+
+            if (a.type === "shape") {
+                const common = ' fill="none" stroke="' + a.color + '" stroke-width="' + a.size + '" stroke-linecap="round" stroke-linejoin="round"';
+                if (a.kind === "line") {
+                    return '<line x1="' + round2(a.x1) + '" y1="' + round2(a.y1) + '" x2="' + round2(a.x2) + '" y2="' + round2(a.y2) + '"' + common + "/>";
+                }
+                if (a.kind === "rect") {
+                    return '<rect x="' + round2(Math.min(a.x1, a.x2)) + '" y="' + round2(Math.min(a.y1, a.y2)) +
+                        '" width="' + round2(Math.abs(a.x2 - a.x1)) + '" height="' + round2(Math.abs(a.y2 - a.y1)) + '"' + common + "/>";
+                }
+                if (a.kind === "ellipse") {
+                    return '<ellipse cx="' + round2((a.x1 + a.x2) / 2) + '" cy="' + round2((a.y1 + a.y2) / 2) +
+                        '" rx="' + round2(Math.abs(a.x2 - a.x1) / 2) + '" ry="' + round2(Math.abs(a.y2 - a.y1) / 2) + '"' + common + "/>";
+                }
+                const [h1, h2] = arrowHead(a);
+                return '<path d="M' + round2(a.x1) + " " + round2(a.y1) + " L" + round2(a.x2) + " " + round2(a.y2) +
+                    " M" + round2(h1[0]) + " " + round2(h1[1]) + " L" + round2(a.x2) + " " + round2(a.y2) +
+                    " L" + round2(h2[0]) + " " + round2(h2[1]) + '"' + common + "/>";
+            }
+
+            const lines = a.text.split("\n").map((l, i) =>
+                '<tspan x="' + round2(a.x) + '" dy="' + (i ? round2(a.fs * 1.25) : 0) + '">' + escapeXml(l) + "</tspan>").join("");
+            return '<text x="' + round2(a.x) + '" y="' + round2(a.y) + '" fill="' + a.color + '" font-size="' + a.fs +
+                '" font-family="sans-serif" dominant-baseline="hanging" xml:space="preserve">' + lines + "</text>";
+        }
+
+        function buildSvg(list) {
+            const b = contentBounds(list);
+            if (!b) return null;
+
+            const pad = 24;
+            const x = round2(b.x0 - pad), y = round2(b.y0 - pad);
+            const w = round2(b.x1 - b.x0 + pad * 2), h = round2(b.y1 - b.y0 + pad * 2);
+
+            let defs = "";
+            let body = "";
+            let n = 0;
+
+            list.forEach((a) => {
+                if (a.type === "stroke" && a.eraser) {
+                    // An eraser removes everything drawn before it: wrap that content in a mask.
+                    const id = "erase" + n++;
+                    defs += '<mask id="' + id + '" maskUnits="userSpaceOnUse" x="' + x + '" y="' + y + '" width="' + w + '" height="' + h + '">' +
+                        '<rect x="' + x + '" y="' + y + '" width="' + w + '" height="' + h + '" fill="#fff"/>' + strokeSvg(a, "#000") + "</mask>";
+                    body = '<g mask="url(#' + id + ')">' + body + "</g>";
+                } else {
+                    body += actionSvg(a);
+                }
+            });
+
+            return '<?xml version="1.0" encoding="UTF-8"?>\n<svg xmlns="http://www.w3.org/2000/svg" viewBox="' + x + " " + y + " " + w + " " + h +
+                '" width="' + w + '" height="' + h + '"><rect x="' + x + '" y="' + y + '" width="' + w + '" height="' + h +
+                '" fill="' + state.bg + '"/><defs>' + defs + "</defs>" + body + "</svg>";
+        }
+
+        function exportSvg() {
+            const svg = buildSvg(visibleActions(page()));
+            if (!svg) { showToast("Nothing to export on this page."); return; }
+            download(new Blob([svg], { type: "image/svg+xml" }), "canvas-page-" + (state.cur + 1) + "-" + timestamp() + ".svg");
+            showToast("SVG exported");
+        }
+
+        function exportPng(transparent) {
+            const list = visibleActions(page());
+            const b = contentBounds(list);
+            if (!b) { showToast("Nothing to export on this page."); return; }
+
+            const pad = 24;
+            const w = b.x1 - b.x0 + pad * 2;
+            const h = b.y1 - b.y0 + pad * 2;
+            let scale = 2;
+            while ((w * scale > 8192 || h * scale > 8192) && scale > 0.05) scale /= 2;
+
+            const out = document.createElement("canvas");
+            out.width = Math.ceil(w * scale);
+            out.height = Math.ceil(h * scale);
+
+            const layer = document.createElement("canvas");
+            layer.width = out.width;
+            layer.height = out.height;
+
+            const lctx = layer.getContext("2d");
+            lctx.setTransform(scale, 0, 0, scale, (-b.x0 + pad) * scale, (-b.y0 + pad) * scale);
+            list.forEach((a) => drawAction(lctx, a));
+
+            const octx = out.getContext("2d");
+            if (!transparent) {
+                octx.fillStyle = state.bg;
+                octx.fillRect(0, 0, out.width, out.height);
+            }
+            octx.drawImage(layer, 0, 0);
+
+            out.toBlob((blob) => {
+                if (!blob) { showToast("Could not create the image."); return; }
+                download(blob, "canvas-page-" + (state.cur + 1) + "-" + timestamp() + ".png");
+                showToast("PNG exported");
+            }, "image/png");
+        }
+
+        function exportJson() {
+            commitText();
+            const blob = new Blob([JSON.stringify(serialize(), null, 1)], { type: "application/json" });
+            download(blob, "canvas-project-" + timestamp() + ".json");
+            showToast("Project exported");
+        }
+
+        async function importJson(file) {
+            let project;
+            try {
+                // Validate the whole file first; the current project is untouched until then.
+                project = parseProject(JSON.parse(await file.text()));
+            } catch (err) {
+                console.warn("Import failed:", err);
+                showToast("That file is not a valid canvas project.");
+                return;
+            }
+
+            const ok = await confirmDialog("Replace everything on this canvas with the imported project?", "Replace");
+            if (!ok) return;
+
+            applyProject(project);
+
+            applyStateToUI();
+            needRebuild = true;
+            render();
+            saveState();
+            showToast("Project imported");
+        }
+
+        $("exportButton").addEventListener("click", openExportDialog);
+
+        function openExportDialog() {
+            commitText();
+            if (!$("exportDialog").open) $("exportDialog").showModal();
+        }
+
+        $("exportDialog").addEventListener("click", (e) => {
+            const btn = e.target.closest("[data-export]");
+            if (!btn) return;
+            const kind = btn.dataset.export;
+            $("exportDialog").close();
+            if (kind === "png") exportPng(false);
+            else if (kind === "png-transparent") exportPng(true);
+            else if (kind === "svg") exportSvg();
+            else if (kind === "json") exportJson();
+            else if (kind === "import") $("importFile").click();
+        });
+
+        $("importFile").addEventListener("change", () => {
+            const file = $("importFile").files[0];
+            $("importFile").value = "";
+            if (file) importJson(file);
+        });
+
+        /* ============================================================
+           14. Toolbar, theme and keyboard
+           ============================================================ */
+        const toolButtons = document.querySelectorAll("[data-tool]");
+        const toolbar = $("toolbar");
+        const colorInput = $("colorInput");
+        const sizeInput = $("sizeInput");
+        const bgInput = $("bgInput");
+        const gridButton = $("gridButton");
+
+        function updateCursor() {
+            canvas.style.cursor = spaceDown ? "grab" : CONFIG.cursors[state.tool];
+        }
+
+        function setTool(tool) {
+            commitText();
+            if (state.tool === "write" && tool !== "write" && writeStrokes.length) recognize();
+            if (tool !== "select") state.selection = null;
+            state.tool = tool;
+            toolbar.dataset.tool = tool;
+            toolButtons.forEach((b) => {
+                if (b.tagName === "BUTTON") {
+                    const on = b.dataset.tool === tool;
+                    b.classList.toggle("active", on);
+                    b.setAttribute("aria-pressed", on ? "true" : "false");
+                }
+            });
+            updateCursor();
+            requestRender();
+            scheduleSave();
+            announce(CONFIG.toolNames[tool] + " tool");
+        }
+
+        toolButtons.forEach((b) => {
+            if (b.tagName === "BUTTON") b.addEventListener("click", () => setTool(b.dataset.tool));
+        });
+
+        function refreshSwatches() {
+            document.querySelectorAll(".swatch").forEach((s) => {
+                s.setAttribute("aria-pressed", s.dataset.color.toLowerCase() === state.color.toLowerCase() ? "true" : "false");
+            });
+        }
+
+        function setColor(color) {
+            state.color = color;
+            colorInput.value = color;
+            if (state.tool === "eraser") setTool("pen");
+            refreshSwatches();
+            scheduleSave();
+        }
+
+        colorInput.addEventListener("input", () => setColor(colorInput.value));
+
+        CONFIG.swatches.forEach((c) => {
+            const b = document.createElement("button");
+            b.className = "swatch";
+            b.dataset.color = c;
+            b.style.background = c;
+            b.title = c;
+            b.setAttribute("aria-label", "Colour " + c);
+            b.addEventListener("click", () => setColor(c));
+            $("swatches").appendChild(b);
+        });
+
+        sizeInput.addEventListener("input", () => {
+            state.size = Number(sizeInput.value);
+            $("sizeLabel").textContent = state.size;
+            scheduleSave();
+        });
+
+        bgInput.addEventListener("input", () => {
+            state.bg = bgInput.value;
+            render();
+            scheduleSave();
+        });
+
+        function updateGridUI() {
+            $("gridIcon").setAttribute("href", "#i-grid-" + state.grid);
+            const label = { none: "off", lines: "lines", dots: "dots" }[state.grid];
+            gridButton.setAttribute("aria-label", "Grid: " + label);
+        }
+
+        gridButton.addEventListener("click", () => {
+            const modes = CONFIG.gridModes;
+            state.grid = modes[(modes.indexOf(state.grid) + 1) % modes.length];
+            updateGridUI();
+            render();
+            scheduleSave();
+            announce("Grid " + state.grid);
+        });
+
+        function applyTheme() {
+            document.documentElement.dataset.theme = state.theme;
+            $("themeIcon").setAttribute("href", state.theme === "dark" ? "#i-sun" : "#i-moon");
+            $("themeColorMeta").setAttribute("content", state.theme === "dark" ? "#121212" : "#f3f4f6");
+        }
+
+        $("themeButton").addEventListener("click", () => {
+            state.theme = state.theme === "dark" ? "light" : "dark";
+            applyTheme();
+            scheduleSave();
+        });
+
+        $("helpButton").addEventListener("click", () => $("helpDialog").showModal());
+
+        /** Pushes the current state into every control. */
+        function applyStateToUI() {
+            colorInput.value = state.color;
+            sizeInput.value = state.size;
+            $("sizeLabel").textContent = state.size;
+            bgInput.value = state.bg;
+            $("langSelect").value = state.lang;
+            updateGridUI();
+            applyTheme();
+            refreshSwatches();
+            toolbar.dataset.tool = state.tool;
+            toolButtons.forEach((b) => {
+                if (b.tagName === "BUTTON") {
+                    const on = b.dataset.tool === state.tool;
+                    b.classList.toggle("active", on);
+                    b.setAttribute("aria-pressed", on ? "true" : "false");
+                }
+            });
+            updateCursor();
+            updatePageUI();
+        }
+
+        function typingTarget(el) {
+            return el && (el.tagName === "TEXTAREA" || el.tagName === "INPUT" || el.tagName === "SELECT");
+        }
+
+        document.addEventListener("keydown", (e) => {
+            if (typingTarget(e.target) || dialogOpen()) return;
+
+            const key = e.key.toLowerCase();
+
+            if (e.ctrlKey || e.metaKey) {
+                if (key === "z" && !e.shiftKey) { e.preventDefault(); undo(); }
+                else if (key === "y" || (key === "z" && e.shiftKey)) { e.preventDefault(); redo(); }
+                else if (key === "s") { e.preventDefault(); openExportDialog(); }
+                return;
+            }
+
+            if (e.altKey) return;
+
+            if (e.key === "Enter" && state.tool === "write") {
+                e.preventDefault();
+                newLine();
+            } else if ((e.key === "Delete" || e.key === "Backspace") && state.selection) {
+                e.preventDefault();
+                deleteSelected();
+            } else if (e.key === "Escape") {
+                if (state.selection) { state.selection = null; requestRender(); }
+            } else if (e.key === " ") {
+                e.preventDefault();
+                if (!spaceDown) { spaceDown = true; updateCursor(); }
+            } else if (e.key === "?") {
+                $("helpDialog").showModal();
+            } else if (CONFIG.toolKeys[key]) {
+                setTool(CONFIG.toolKeys[key]);
+            } else if (e.key === "+" || e.key === "=") {
+                zoomAt(window.innerWidth / 2, window.innerHeight / 2, 1.25);
+            } else if (e.key === "-") {
+                zoomAt(window.innerWidth / 2, window.innerHeight / 2, 0.8);
+            }
+        });
+
+        document.addEventListener("keyup", (e) => {
+            if (e.key === " ") { spaceDown = false; updateCursor(); }
+        });
+
+        // Keep keyboard focus off mouse-clicked buttons so Space always means "pan".
+        document.addEventListener("click", (e) => {
+            const b = e.target.closest && e.target.closest("button");
+            if (b && e.detail > 0 && !b.closest("dialog")) b.blur();
+        });
+
+        const maximizeButton = $("maximizeButton");
+
         maximizeButton.addEventListener("click", async () => {
             try {
-                if (!document.fullscreenElement) {
-                    await document.documentElement.requestFullscreen();
-                } else {
-                    await document.exitFullscreen();
-                }
+                if (!document.fullscreenElement) await document.documentElement.requestFullscreen();
+                else await document.exitFullscreen();
             } catch (error) {
                 console.error("Fullscreen error:", error);
             }
         });
 
-        // Fullscreen change
         document.addEventListener("fullscreenchange", () => {
-
-            maximizeButton.style.display =
-                document.fullscreenElement ? "none" : "block";
-
-            resizeCanvas();
+            maximizeButton.style.display = document.fullscreenElement ? "none" : "";
+            resize();
         });
 
-        // Clear canvas
-        clearButton.addEventListener("click", () => {
-            ctx.clearRect(0, 0, canvas.width, canvas.height);
+        /* ============================================================
+           15. Error handling and start-up
+           ============================================================ */
+        window.addEventListener("error", (e) => {
+            console.error(e.error || e.message);
+            showToast("Something went wrong. Your work is auto-saved.");
         });
 
-        // Service worker
-        if ("serviceWorker" in navigator) {
-            navigator.serviceWorker.register("service-worker.js")
-                .then(() => console.log("Service Worker registered"))
-                .catch(error => console.error(error));
+        window.addEventListener("unhandledrejection", (e) => {
+            console.error(e.reason);
+            showToast("Something went wrong. Your work is auto-saved.");
+        });
+
+        loadState();
+
+        // First visit: follow the system light/dark preference for the interface.
+        if (!localStorage.getItem(CONFIG.storageKey) && window.matchMedia &&
+            window.matchMedia("(prefers-color-scheme: light)").matches) {
+            state.theme = "light";
         }
 
+        applyStateToUI();
+        resize();
+    })();
     </script>
 
 </body>
